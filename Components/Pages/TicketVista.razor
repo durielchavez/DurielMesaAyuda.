@@ -1,0 +1,418 @@
+@page "/tickets/{Id:int}"
+@inject MesaAyudaService Servicio
+@inject NavigationManager Nav
+
+<PageTitle>Ticket #@Id</PageTitle>
+
+<p class="no-print"><a href="tickets">← Volver al listado</a></p>
+
+@if (_error != null)
+{
+    <Aviso Texto="@_error" Ok="false" />
+}
+else if (_cargando)
+{
+    <p>Cargando…</p>
+}
+else if (_t == null)
+{
+    <h1>Ticket no encontrado</h1>
+    <p>El ticket #@Id no existe o fue eliminado.</p>
+}
+else
+{
+    <h1>Ticket #@_t.Id — @_t.Titulo</h1>
+
+    <Aviso Texto="@_mensaje" Ok="@_mensajeOk" />
+
+    <div class="tarjeta">
+        <div class="acciones">
+            <span class="insignia @Ui.ClaseEstado(_t.EsCerrado, _t.Estado)">@_t.Estado</span>
+            <span class="insignia">Prioridad: @_t.Prioridad</span>
+            <span class="insignia">Categoría: @_t.Categoria</span>
+        </div>
+        <table>
+            <tbody>
+                <tr><th style="width:200px">Responsable</th><td>@_t.ResponsableTexto</td></tr>
+                <tr><th>Fecha de creación</th><td>@Ui.FechaHora(_t.FechaCreacion)</td></tr>
+                <tr><th>Cierre vigente</th><td>@(_t.FechaCierre.HasValue ? Ui.FechaHora(_t.FechaCierre.Value) : "Sin cierre vigente")</td></tr>
+            </tbody>
+        </table>
+        <h3>Descripción</h3>
+        <p class="descripcion">@_t.Descripcion</p>
+
+        @if (_t.EsCerrado)
+        {
+            <p class="nota">Ticket cerrado: se puede consultar y comentar. Para editar sus datos o cambiar el responsable debe reabrirse primero.</p>
+        }
+        else if (!_editando)
+        {
+            <button class="secundario" @onclick="IniciarEdicion">Editar datos</button>
+        }
+        @if (_t.TecnicoId != null && !_t.TecnicoActivo)
+        {
+            <p class="nota">El responsable actual está inactivo: conserva el ticket, pero conviene reasignarlo a un técnico activo.</p>
+        }
+    </div>
+
+    @if (_editando)
+    {
+        <div class="tarjeta">
+            <h2>Editar datos del ticket</h2>
+            <div class="filtros">
+                <div class="campo ancho">
+                    <label>Título</label>
+                    <input type="text" @bind="_eTitulo" maxlength="150" />
+                </div>
+                <div class="campo ancho">
+                    <label>Descripción</label>
+                    <textarea @bind="_eDescripcion"></textarea>
+                </div>
+                <div class="campo">
+                    <label>Categoría</label>
+                    <select @bind="_eCategoria">
+                        @foreach (var c in _categorias)
+                        {
+                            <option value="@c.Id">@c.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div class="campo">
+                    <label>Prioridad</label>
+                    <select @bind="_ePrioridad">
+                        @foreach (var p in _prioridades)
+                        {
+                            <option value="@p.Id">@p.Nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="acciones">
+                <button @onclick="GuardarEdicion">Guardar cambios</button>
+                <button class="secundario" @onclick="CancelarEdicion">Cancelar</button>
+            </div>
+        </div>
+    }
+
+    @if (!_t.EsCerrado)
+    {
+        <div class="dos-columnas">
+            <div class="tarjeta">
+                <h2>Responsable</h2>
+                <div class="campo">
+                    <label>Asignar o reasignar a un técnico activo</label>
+                    <select @bind="_asignar">
+                        <option value="">Seleccione…</option>
+                        @foreach (var t in _tecnicosActivos)
+                        {
+                            <option value="@t.Id">@t.Etiqueta</option>
+                        }
+                    </select>
+                </div>
+                <div class="acciones" style="margin-top:0.6rem">
+                    <button @onclick="Asignar">Asignar</button>
+                    @if (_t.TecnicoId != null)
+                    {
+                        <button class="secundario" @onclick="RetirarResponsable">Retirar responsable</button>
+                    }
+                </div>
+            </div>
+
+            <div class="tarjeta">
+                <h2>Cambiar estado</h2>
+                <div class="campo">
+                    <label>Nuevo estado</label>
+                    <select @bind="_nuevoEstado">
+                        <option value="">Seleccione…</option>
+                        @foreach (var e in EstadosAbiertos)
+                        {
+                            <option value="@e.Id">@e.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div class="campo" style="margin-top:0.6rem">
+                    <label>Motivo del cambio (obligatorio)</label>
+                    <input type="text" @bind="_motivoEstado" maxlength="500" />
+                </div>
+                <div class="acciones" style="margin-top:0.6rem">
+                    <button @onclick="CambiarEstado">Cambiar estado</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Cerrar con resolución</h2>
+            <p class="nota">Para cerrar, el ticket debe tener un responsable activo y debe explicarse la resolución. La fecha de cierre se asigna automáticamente.</p>
+            <div class="campo ancho">
+                <label>Explicación de la resolución (obligatoria)</label>
+                <textarea @bind="_explicacion"></textarea>
+            </div>
+            <div class="acciones" style="margin-top:0.6rem">
+                <button @onclick="Cerrar">Cerrar ticket</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="tarjeta">
+            <h2>Reabrir ticket</h2>
+            <p class="nota">El ticket vuelve al estado inicial (Pendiente). Se conservan sus cierres anteriores, comentarios e historial. Si el responsable sigue activo se mantiene; si está inactivo, el ticket queda sin asignar.</p>
+            <div class="campo ancho">
+                <label>Motivo de la reapertura (obligatorio)</label>
+                <input type="text" @bind="_motivoReapertura" maxlength="500" />
+            </div>
+            <div class="acciones" style="margin-top:0.6rem">
+                <button @onclick="Reabrir">Reabrir ticket</button>
+            </div>
+        </div>
+    }
+
+    <div class="tarjeta">
+        <h2>Comentarios de atención</h2>
+        @if (_comentarios.Count == 0)
+        {
+            <p class="nota">Este ticket todavía no tiene comentarios.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th style="width:170px">Fecha</th><th>Comentario</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _comentarios)
+                    {
+                        <tr><td>@Ui.FechaHora(c.Fecha)</td><td class="descripcion">@c.Texto</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <div class="campo ancho" style="margin-top:0.8rem">
+            <label>Agregar comentario (no cambia el estado; también se permite en tickets cerrados)</label>
+            <textarea @bind="_comentario"></textarea>
+        </div>
+        <div class="acciones" style="margin-top:0.6rem">
+            <button @onclick="Comentar">Agregar comentario</button>
+        </div>
+    </div>
+
+    <div class="tarjeta">
+        <h2>Historial de cambios de estado</h2>
+        @if (_cambios.Count == 0)
+        {
+            <p class="nota">Este ticket todavía no tiene cambios de estado.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th style="width:170px">Fecha y hora</th><th>Estado anterior</th><th>Estado nuevo</th><th>Motivo</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _cambios)
+                    {
+                        <tr>
+                            <td>@Ui.FechaHora(c.Fecha)</td>
+                            <td>@c.EstadoAnterior</td>
+                            <td>@c.EstadoNuevo</td>
+                            <td>@c.Motivo</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (_cierres.Count > 0)
+    {
+        <div class="tarjeta">
+            <h2>Cierres registrados</h2>
+            <table>
+                <thead><tr><th style="width:170px">Fecha de cierre</th><th>Técnico</th><th>Explicación de la resolución</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _cierres)
+                    {
+                        <tr><td>@Ui.FechaHora(c.FechaCierre)</td><td>@c.Tecnico</td><td class="descripcion">@c.Explicacion</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="tarjeta">
+        <h2>Eliminar ticket</h2>
+        @if (!_confirmando)
+        {
+            <p class="nota">Solo se pueden eliminar tickets sin cambios de estado ni comentarios.</p>
+            <button class="peligro" @onclick="() => _confirmando = true">Eliminar ticket</button>
+        }
+        else
+        {
+            <div class="aviso error">¿Confirma que desea eliminar el ticket #@_t.Id? Esta acción no se puede deshacer.</div>
+            <div class="acciones">
+                <button class="peligro" @onclick="ConfirmarEliminar">Sí, eliminar</button>
+                <button class="secundario" @onclick="() => _confirmando = false">Cancelar</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TicketDetalle? _t;
+    private List<CambioEstado> _cambios = new();
+    private List<Comentario> _comentarios = new();
+    private List<Cierre> _cierres = new();
+    private List<Categoria> _categorias = new();
+    private List<Prioridad> _prioridades = new();
+    private List<Estado> _estados = new();
+    private List<Tecnico> _tecnicosActivos = new();
+
+    private bool _cargando = true;
+    private int _idCargado = -1;
+    private string? _error;
+    private string? _mensaje;
+    private bool _mensajeOk;
+
+    private bool _editando;
+    private string _eTitulo = "";
+    private string _eDescripcion = "";
+    private string _eCategoria = "";
+    private string _ePrioridad = "";
+
+    private string _asignar = "";
+    private string _nuevoEstado = "";
+    private string _motivoEstado = "";
+    private string _explicacion = "";
+    private string _motivoReapertura = "";
+    private string _comentario = "";
+    private bool _confirmando;
+
+    private IEnumerable<Estado> EstadosAbiertos => _estados.Where(e => !e.EsCerrado);
+
+    // Se ejecuta al abrir la página y cada vez que cambia el id (al seleccionar otro ticket).
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id != _idCargado)
+        {
+            _idCargado = Id;
+            _cargando = true;
+            _mensaje = null;
+            _editando = false;
+            _confirmando = false;
+            _asignar = "";
+            _nuevoEstado = "";
+            _motivoEstado = "";
+            _explicacion = "";
+            _motivoReapertura = "";
+            _comentario = "";
+            await CargarAsync();
+        }
+    }
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            _error = null;
+            if (_categorias.Count == 0)
+            {
+                _categorias = await Servicio.ListarCategoriasAsync();
+                _prioridades = await Servicio.ListarPrioridadesAsync();
+                _estados = await Servicio.ListarEstadosAsync();
+            }
+            _tecnicosActivos = await Servicio.ListarTecnicosAsync(true);
+            _t = await Servicio.ObtenerTicketAsync(Id);
+            if (_t != null)
+            {
+                _cambios = await Servicio.ListarCambiosAsync(Id);
+                _comentarios = await Servicio.ListarComentariosAsync(Id);
+                _cierres = await Servicio.ListarCierresAsync(Id);
+            }
+            else
+            {
+                _cambios = new List<CambioEstado>();
+                _comentarios = new List<Comentario>();
+                _cierres = new List<Cierre>();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = "No se pudo consultar el ticket (error de base de datos): " + ex.Message;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    // Ejecuta una operación del servicio, muestra su mensaje y, si salió bien, recarga los datos.
+    private async Task Ejecutar(Func<Task<ResultadoOperacion>> operacion, Action? alExito = null)
+    {
+        var r = await operacion();
+        _mensaje = r.Mensaje;
+        _mensajeOk = r.Ok;
+        if (r.Ok)
+        {
+            alExito?.Invoke();
+            await CargarAsync();
+        }
+    }
+
+    private void IniciarEdicion()
+    {
+        if (_t == null) return;
+        _eTitulo = _t.Titulo;
+        _eDescripcion = _t.Descripcion;
+        _eCategoria = _t.CategoriaId.ToString();
+        _ePrioridad = _t.PrioridadId.ToString();
+        _mensaje = null;
+        _editando = true;
+    }
+
+    private void CancelarEdicion()
+    {
+        _editando = false;
+    }
+
+    private Task GuardarEdicion() =>
+        Ejecutar(() => Servicio.EditarTicketAsync(Id, _eTitulo, _eDescripcion, Ui.ParseInt(_eCategoria), Ui.ParseInt(_ePrioridad)),
+                 () => _editando = false);
+
+    private Task Asignar()
+    {
+        if (Ui.ParseNullable(_asignar) == null)
+        {
+            _mensaje = "Seleccione el técnico al que desea asignar el ticket.";
+            _mensajeOk = false;
+            return Task.CompletedTask;
+        }
+        return Ejecutar(() => Servicio.AsignarTecnicoAsync(Id, Ui.ParseNullable(_asignar)), () => _asignar = "");
+    }
+
+    private Task RetirarResponsable() =>
+        Ejecutar(() => Servicio.AsignarTecnicoAsync(Id, null));
+
+    private Task CambiarEstado() =>
+        Ejecutar(() => Servicio.CambiarEstadoAsync(Id, Ui.ParseInt(_nuevoEstado), _motivoEstado),
+                 () => { _nuevoEstado = ""; _motivoEstado = ""; });
+
+    private Task Cerrar() =>
+        Ejecutar(() => Servicio.CerrarTicketAsync(Id, _explicacion), () => _explicacion = "");
+
+    private Task Reabrir() =>
+        Ejecutar(() => Servicio.ReabrirTicketAsync(Id, _motivoReapertura), () => _motivoReapertura = "");
+
+    private Task Comentar() =>
+        Ejecutar(() => Servicio.AgregarComentarioAsync(Id, _comentario), () => _comentario = "");
+
+    private async Task ConfirmarEliminar()
+    {
+        var r = await Servicio.EliminarTicketAsync(Id);
+        _confirmando = false;
+        if (r.Ok)
+        {
+            Nav.NavigateTo("tickets");
+            return;
+        }
+        _mensaje = r.Mensaje;
+        _mensajeOk = false;
+    }
+}

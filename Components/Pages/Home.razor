@@ -1,0 +1,81 @@
+@page "/"
+@inject MesaAyudaService Servicio
+
+<PageTitle>Mesa de Ayuda</PageTitle>
+
+<h1>Sistema de Mesa de Ayuda</h1>
+
+@if (_error != null)
+{
+    <Aviso Texto="@_error" Ok="false" />
+}
+else if (_resumen == null)
+{
+    <p>Cargando…</p>
+}
+else
+{
+    <div class="rejilla">
+        <div class="tarjeta cifra">
+            <div class="numero">@_resumen.Total</div>
+            <div class="etiqueta">Tickets en total</div>
+        </div>
+        <div class="tarjeta cifra">
+            <div class="numero">@_resumen.Pendientes</div>
+            <div class="etiqueta">Pendientes de resolución</div>
+        </div>
+        <div class="tarjeta cifra">
+            <div class="numero">@_resumen.Concluidos</div>
+            <div class="etiqueta">Concluidos (cerrados)</div>
+        </div>
+    </div>
+
+    <div class="tarjeta">
+        <h2>Distribución por estado</h2>
+        <table>
+            <thead>
+                <tr><th>Estado</th><th>Situación</th><th class="num">Tickets</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in _resumen.PorEstado)
+                {
+                    <tr>
+                        <td><span class="insignia @Ui.ClaseEstado(c.EsCerrado, c.Estado)">@c.Estado</span></td>
+                        <td>@(c.EsCerrado ? "Concluido" : "Pendiente de resolución")</td>
+                        <td class="num">@c.Cantidad</td>
+                    </tr>
+                }
+                <tr class="total"><td colspan="2">Total</td><td class="num">@_resumen.Total</td></tr>
+            </tbody>
+        </table>
+        <p class="nota">Las cantidades se calculan sobre todos los tickets y se actualizan después de cada operación.</p>
+    </div>
+
+    <div class="tarjeta">
+        <h2>Accesos rápidos</h2>
+        <div class="acciones">
+            <a class="boton" href="tickets/nuevo">Registrar ticket</a>
+            <a class="boton secundario" href="tickets">Ver tickets</a>
+            <a class="boton secundario" href="tecnicos">Técnicos</a>
+            <a class="boton secundario" href="reportes">Reportes</a>
+        </div>
+    </div>
+}
+
+@code {
+    private ResumenGeneral? _resumen;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _resumen = await Servicio.ObtenerResumenAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "No se pudo consultar la base de datos. Verifique que MySQL esté activo, que haya ejecutado database/mesa_ayuda.sql " +
+                     "y que la cadena de conexión esté en appsettings.Local.json. Detalle: " + ex.Message;
+        }
+    }
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="app.css" />
+    <HeadOutlet @rendermode="SinPrerender" />
+</head>
+<body>
+    <Routes @rendermode="SinPrerender" />
+    <div id="blazor-error-ui">
+        Ocurrió un error inesperado. <a href="" class="reload">Recargar</a>
+    </div>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    // Modo interactivo de servidor en toda la aplicación, sin prerenderizado
+    // (evita consultar la base dos veces al abrir cada página).
+    private static readonly IComponentRenderMode SinPrerender = new InteractiveServerRenderMode(prerender: false);
+}

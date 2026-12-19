@@ -1,0 +1,145 @@
+@page "/tecnicos"
+@inject MesaAyudaService Servicio
+
+<PageTitle>Técnicos</PageTitle>
+
+<h1>Técnicos</h1>
+
+<Aviso Texto="@_mensaje" Ok="@_mensajeOk" />
+
+<div class="tarjeta">
+    <h2>@(_editandoId == null ? "Registrar técnico" : "Editar técnico #" + _editandoId)</h2>
+    <div class="filtros">
+        <div class="campo">
+            <label>Nombre</label>
+            <input type="text" @bind="_nombre" maxlength="100" />
+        </div>
+        <div class="campo">
+            <label>Especialidad</label>
+            <input type="text" @bind="_especialidad" maxlength="80" />
+        </div>
+        <div class="acciones">
+            <button @onclick="Guardar">@(_editandoId == null ? "Registrar" : "Guardar cambios")</button>
+            @if (_editandoId != null)
+            {
+                <button class="secundario" @onclick="CancelarEdicion">Cancelar</button>
+            }
+        </div>
+    </div>
+    <p class="nota">Pueden existir técnicos con el mismo nombre: el número (#) los distingue. Los técnicos no se eliminan, se desactivan.</p>
+</div>
+
+@if (_tecnicos == null)
+{
+    if (_mensaje == null)
+    {
+        <p>Cargando…</p>
+    }
+}
+else if (_tecnicos.Count == 0)
+{
+    <div class="vacio">Todavía no hay técnicos registrados.</div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>#</th><th>Nombre</th><th>Especialidad</th><th>Condición</th>
+                <th class="num">Asignados</th><th class="num">Pendientes</th><th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var t in _tecnicos)
+            {
+                <tr>
+                    <td>@t.Id</td>
+                    <td>@t.Nombre</td>
+                    <td>@t.Especialidad</td>
+                    <td><span class="insignia @(t.Activo ? "cerrado" : "inactivo")">@(t.Activo ? "Activo" : "Inactivo")</span></td>
+                    <td class="num">@t.TicketsAsignados</td>
+                    <td class="num">@t.TicketsPendientes</td>
+                    <td>
+                        <div class="acciones">
+                            <button class="secundario" @onclick="() => Editar(t)">Editar</button>
+                            <button class="secundario" @onclick="() => CambiarActivo(t)">@(t.Activo ? "Desactivar" : "Activar")</button>
+                            <a class="boton secundario" href="tickets?tecnico=@t.Id">Ver tickets</a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Tecnico>? _tecnicos;
+    private int? _editandoId;
+    private string _nombre = "";
+    private string _especialidad = "";
+    private string? _mensaje;
+    private bool _mensajeOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        try
+        {
+            _tecnicos = await Servicio.ListarTecnicosAsync();
+        }
+        catch (Exception ex)
+        {
+            _mensaje = "No se pudo consultar los técnicos: " + ex.Message;
+            _mensajeOk = false;
+        }
+    }
+
+    private async Task Guardar()
+    {
+        ResultadoOperacion r;
+        if (_editandoId == null)
+            r = await Servicio.CrearTecnicoAsync(_nombre, _especialidad);
+        else
+            r = await Servicio.ActualizarTecnicoAsync(_editandoId.Value, _nombre, _especialidad);
+
+        _mensaje = r.Mensaje;
+        _mensajeOk = r.Ok;
+        if (r.Ok)
+        {
+            LimpiarFormulario();
+            await Cargar();
+        }
+    }
+
+    private void Editar(Tecnico t)
+    {
+        _editandoId = t.Id;
+        _nombre = t.Nombre;
+        _especialidad = t.Especialidad;
+        _mensaje = null;
+    }
+
+    private void CancelarEdicion()
+    {
+        LimpiarFormulario();
+    }
+
+    private void LimpiarFormulario()
+    {
+        _editandoId = null;
+        _nombre = "";
+        _especialidad = "";
+    }
+
+    private async Task CambiarActivo(Tecnico t)
+    {
+        var r = await Servicio.CambiarActivoTecnicoAsync(t.Id, !t.Activo);
+        _mensaje = r.Mensaje;
+        _mensajeOk = r.Ok;
+        if (r.Ok) await Cargar();
+    }
+}

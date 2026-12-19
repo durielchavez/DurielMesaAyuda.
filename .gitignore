@@ -1,1 +1,8 @@
-bin/\nobj/\n.vs/\n.vscode/\n*.user\n*.suo\nappsettings.Development.json\n
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+appsettings.Development.json
+appsettings.Local.json

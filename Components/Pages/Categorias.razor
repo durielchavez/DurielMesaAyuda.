@@ -1,0 +1,130 @@
+@page "/categorias"
+@inject MesaAyudaService Servicio
+
+<PageTitle>Categorías</PageTitle>
+
+<h1>Categorías</h1>
+
+<Aviso Texto="@_mensaje" Ok="@_mensajeOk" />
+
+<div class="tarjeta">
+    <h2>Registrar categoría</h2>
+    <div class="filtros">
+        <div class="campo">
+            <label>Nombre</label>
+            <input type="text" @bind="_nuevoNombre" maxlength="80" />
+        </div>
+        <div class="acciones">
+            <button @onclick="Crear">Registrar</button>
+        </div>
+    </div>
+</div>
+
+@if (_categorias == null)
+{
+    if (_mensaje == null)
+    {
+        <p>Cargando…</p>
+    }
+}
+else if (_categorias.Count == 0)
+{
+    <div class="vacio">Todavía no hay categorías registradas.</div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>Nombre</th><th class="num">Tickets que la usan</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var c in _categorias)
+            {
+                if (_editandoId == c.Id)
+                {
+                    <tr>
+                        <td><input type="text" @bind="_nombreEdicion" maxlength="80" /></td>
+                        <td class="num">@c.TotalTickets</td>
+                        <td class="acciones">
+                            <button @onclick="Guardar">Guardar</button>
+                            <button class="secundario" @onclick="Cancelar">Cancelar</button>
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    <tr>
+                        <td>@c.Nombre</td>
+                        <td class="num">@c.TotalTickets</td>
+                        <td><button class="secundario" @onclick="() => Editar(c)">Renombrar</button></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+    <p class="nota">Renombrar una categoría no modifica los tickets: ellos conservan la relación y muestran el nombre nuevo.</p>
+}
+
+@code {
+    private List<Categoria>? _categorias;
+    private string _nuevoNombre = "";
+    private int? _editandoId;
+    private string _nombreEdicion = "";
+    private string? _mensaje;
+    private bool _mensajeOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        try
+        {
+            _categorias = await Servicio.ListarCategoriasAsync();
+        }
+        catch (Exception ex)
+        {
+            _mensaje = "No se pudo consultar las categorías: " + ex.Message;
+            _mensajeOk = false;
+        }
+    }
+
+    private async Task Crear()
+    {
+        var r = await Servicio.CrearCategoriaAsync(_nuevoNombre);
+        _mensaje = r.Mensaje;
+        _mensajeOk = r.Ok;
+        if (r.Ok)
+        {
+            _nuevoNombre = "";
+            await Cargar();
+        }
+    }
+
+    private void Editar(Categoria c)
+    {
+        _editandoId = c.Id;
+        _nombreEdicion = c.Nombre;
+        _mensaje = null;
+    }
+
+    private void Cancelar()
+    {
+        _editandoId = null;
+    }
+
+    private async Task Guardar()
+    {
+        if (_editandoId == null) return;
+        var r = await Servicio.RenombrarCategoriaAsync(_editandoId.Value, _nombreEdicion);
+        _mensaje = r.Mensaje;
+        _mensajeOk = r.Ok;
+        if (r.Ok)
+        {
+            _editandoId = null;
+            await Cargar();
+        }
+    }
+}

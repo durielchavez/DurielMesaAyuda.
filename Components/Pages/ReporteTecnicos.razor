@@ -1,0 +1,172 @@
+@page "/reportes/tecnicos"
+@inject MesaAyudaService Servicio
+@inject IJSRuntime JS
+
+<PageTitle>Reporte: carga de trabajo por técnico</PageTitle>
+
+<h1>Reporte 2: carga de trabajo por técnico</h1>
+<p class="nota">Responde: ¿cómo se reparten las solicitudes entre los técnicos en un período y cuántas siguen pendientes? Sirve al responsable de la mesa para decidir reasignaciones y balancear la carga.</p>
+
+<div class="tarjeta no-print">
+    <div class="filtros">
+        <div class="campo">
+            <label>Responsable</label>
+            <select @bind="_tecnico">
+                <option value="">Todos (incluye sin asignar)</option>
+                <option value="sin">Solo sin asignar</option>
+                @foreach (var t in _tecnicos)
+                {
+                    <option value="@t.Id">@t.Etiqueta</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Creados desde</label>
+            <input type="date" @bind="_desde" />
+        </div>
+        <div class="campo">
+            <label>Creados hasta</label>
+            <input type="date" @bind="_hasta" />
+        </div>
+        <div class="acciones">
+            <button @onclick="Generar">Generar reporte</button>
+            <button class="secundario" @onclick="Imprimir">Imprimir / Guardar como PDF</button>
+        </div>
+    </div>
+</div>
+
+<Aviso Texto="@_error" Ok="false" />
+
+@if (_filas != null)
+{
+    <p><strong>Criterio aplicado:</strong> @_criterio. <strong>Generado:</strong> @Ui.FechaHora(_generado)</p>
+
+    @if (_filas.Count == 0)
+    {
+        <div class="vacio">Sin coincidencias: no hay solicitudes que cumplan el criterio seleccionado.</div>
+    }
+    else
+    {
+        <h2>Resumen por responsable</h2>
+        <table>
+            <thead>
+                <tr><th>Responsable</th><th class="num">Asignadas</th><th class="num">Pendientes</th><th class="num">Cerradas</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var g in _resumen)
+                {
+                    <tr>
+                        <td>@g.Tecnico</td>
+                        <td class="num">@g.Asignadas</td>
+                        <td class="num">@g.Pendientes</td>
+                        <td class="num">@g.Cerradas</td>
+                    </tr>
+                }
+                <tr class="total">
+                    <td>Total</td>
+                    <td class="num">@_filas.Count</td>
+                    <td class="num">@(_filas.Count(x => !x.EsCerrado))</td>
+                    <td class="num">@(_filas.Count(x => x.EsCerrado))</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Detalle de solicitudes</h2>
+        <table>
+            <thead>
+                <tr><th>#</th><th>Título</th><th>Responsable</th><th>Estado</th><th>Creado</th><th>Cierre</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _filas)
+                {
+                    <tr>
+                        <td>@t.Id</td>
+                        <td>@t.Titulo</td>
+                        <td>@t.ResponsableTexto</td>
+                        <td>@t.Estado</td>
+                        <td>@Ui.FechaHora(t.FechaCreacion)</td>
+                        <td>@Ui.FechaHora(t.FechaCierre)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<Tecnico> _tecnicos = new();
+    private string _tecnico = "";
+    private DateTime? _desde;
+    private DateTime? _hasta;
+
+    private List<TicketResumen>? _filas;
+    private List<(string Tecnico, int Asignadas, int Pendientes, int Cerradas)> _resumen = new();
+    private string _criterio = "";
+    private DateTime _generado;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tecnicos = await Servicio.ListarTecnicosAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "No se pudo conectar con la base de datos: " + ex.Message;
+            return;
+        }
+        await Generar();
+    }
+
+    private async Task Generar()
+    {
+        _error = null;
+        if (_desde != null && _hasta != null && _desde.Value.Date > _hasta.Value.Date)
+        {
+            _error = "La fecha inicial no puede ser posterior a la fecha final.";
+            return;
+        }
+
+        var f = new FiltroTickets { Desde = _desde, Hasta = _hasta };
+        if (_tecnico == "sin") f.SinAsignar = true;
+        else f.TecnicoId = Ui.ParseNullable(_tecnico);
+
+        try
+        {
+            _filas = await Servicio.ListarTicketsAsync(f);
+            _generado = DateTime.Now;
+
+            _resumen = _filas
+                .GroupBy(x => x.ResponsableTexto)
+                .OrderBy(g => g.Key)
+                .Select(g => (Tecnico: g.Key,
+                              Asignadas: g.Count(),
+                              Pendientes: g.Count(x => !x.EsCerrado),
+                              Cerradas: g.Count(x => x.EsCerrado)))
+                .ToList();
+
+            string responsable;
+            if (_tecnico == "sin") responsable = "solo solicitudes sin asignar";
+            else
+            {
+                var tec = _tecnicos.FirstOrDefault(x => x.Id == Ui.ParseInt(_tecnico));
+                responsable = tec != null ? "responsable " + tec.Etiqueta : "todos los responsables (incluye sin asignar)";
+            }
+            string periodo = "fecha de creación " +
+                (_desde != null ? "desde " + Ui.Fecha(_desde.Value) : "sin fecha inicial") + " " +
+                (_hasta != null ? "hasta " + Ui.Fecha(_hasta.Value) : "sin fecha final");
+            _criterio = responsable + "; " + periodo;
+        }
+        catch (Exception ex)
+        {
+            _filas = null;
+            _error = "No se pudo generar el reporte (error de base de datos, no es un resultado vacío): " + ex.Message;
+        }
+    }
+
+    private async Task Imprimir()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+}

@@ -1,0 +1,184 @@
+@page "/reportes/pendientes"
+@inject MesaAyudaService Servicio
+@inject IJSRuntime JS
+
+<PageTitle>Reporte: solicitudes pendientes</PageTitle>
+
+<h1>Reporte 1: solicitudes pendientes de resolución</h1>
+<p class="nota">Responde: ¿qué solicitudes siguen sin resolverse y cómo se distribuyen por estado y prioridad? Sirve al responsable de la mesa para decidir qué atender primero.</p>
+
+<div class="tarjeta no-print">
+    <div class="filtros">
+        <div class="campo">
+            <label>Categoría</label>
+            <select @bind="_categoria">
+                <option value="">Todas</option>
+                @foreach (var c in _categorias)
+                {
+                    <option value="@c.Id">@c.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Prioridad</label>
+            <select @bind="_prioridad">
+                <option value="">Todas</option>
+                @foreach (var p in _prioridades)
+                {
+                    <option value="@p.Id">@p.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="acciones">
+            <button @onclick="Generar">Generar reporte</button>
+            <button class="secundario" @onclick="Imprimir">Imprimir / Guardar como PDF</button>
+        </div>
+    </div>
+</div>
+
+<Aviso Texto="@_error" Ok="false" />
+
+@if (_filas != null)
+{
+    <p><strong>Criterio aplicado:</strong> solicitudes pendientes de resolución, @_criterio. <strong>Generado:</strong> @Ui.FechaHora(_generado)</p>
+
+    @if (_filas.Count == 0)
+    {
+        <div class="vacio">Sin coincidencias: no hay solicitudes pendientes con el criterio seleccionado.</div>
+    }
+    else
+    {
+        <div class="dos-columnas">
+            <div>
+                <h2>Resumen por estado</h2>
+                <table>
+                    <thead><tr><th>Estado</th><th class="num">Solicitudes</th></tr></thead>
+                    <tbody>
+                        @foreach (var g in _porEstado)
+                        {
+                            <tr><td>@g.Nombre</td><td class="num">@g.Cantidad</td></tr>
+                        }
+                        <tr class="total"><td>Total</td><td class="num">@_filas.Count</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div>
+                <h2>Resumen por prioridad</h2>
+                <table>
+                    <thead><tr><th>Prioridad</th><th class="num">Solicitudes</th></tr></thead>
+                    <tbody>
+                        @foreach (var g in _porPrioridad)
+                        {
+                            <tr><td>@g.Nombre</td><td class="num">@g.Cantidad</td></tr>
+                        }
+                        <tr class="total"><td>Total</td><td class="num">@_filas.Count</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h2>Detalle (de mayor a menor prioridad y, dentro de ella, la más antigua primero)</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th>
+                    <th>Responsable</th><th>Creado</th><th class="num">Días abiertos</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _filas)
+                {
+                    <tr>
+                        <td>@t.Id</td>
+                        <td>@t.Titulo</td>
+                        <td>@t.Categoria</td>
+                        <td>@t.Prioridad</td>
+                        <td>@t.Estado</td>
+                        <td>@t.ResponsableTexto</td>
+                        <td>@Ui.FechaHora(t.FechaCreacion)</td>
+                        <td class="num">@DiasAbierto(t)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<Categoria> _categorias = new();
+    private List<Prioridad> _prioridades = new();
+    private string _categoria = "";
+    private string _prioridad = "";
+
+    private List<TicketResumen>? _filas;
+    private List<(string Nombre, int Cantidad)> _porEstado = new();
+    private List<(string Nombre, int Cantidad)> _porPrioridad = new();
+    private string _criterio = "";
+    private DateTime _generado;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _categorias = await Servicio.ListarCategoriasAsync();
+            _prioridades = await Servicio.ListarPrioridadesAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "No se pudo conectar con la base de datos: " + ex.Message;
+            return;
+        }
+        await Generar();
+    }
+
+    private async Task Generar()
+    {
+        _error = null;
+        var f = new FiltroTickets { SoloPendientes = true };
+        f.CategoriaId = Ui.ParseNullable(_categoria);
+        f.PrioridadId = Ui.ParseNullable(_prioridad);
+
+        try
+        {
+            var datos = await Servicio.ListarTicketsAsync(f);
+            _generado = DateTime.Now;
+
+            // Orden: prioridad más alta primero; con igual prioridad, la más antigua primero.
+            _filas = datos.OrderByDescending(x => x.PrioridadOrden).ThenBy(x => x.FechaCreacion).ToList();
+
+            _porEstado = _filas
+                .GroupBy(x => x.Estado)
+                .OrderBy(g => g.Key)
+                .Select(g => (Nombre: g.Key, Cantidad: g.Count()))
+                .ToList();
+
+            _porPrioridad = _filas
+                .GroupBy(x => new { x.Prioridad, x.PrioridadOrden })
+                .OrderByDescending(g => g.Key.PrioridadOrden)
+                .Select(g => (Nombre: g.Key.Prioridad, Cantidad: g.Count()))
+                .ToList();
+
+            var cat = _categorias.FirstOrDefault(x => x.Id == Ui.ParseInt(_categoria));
+            var pri = _prioridades.FirstOrDefault(x => x.Id == Ui.ParseInt(_prioridad));
+            _criterio = "categoría: " + (cat != null ? cat.Nombre : "todas") +
+                        "; prioridad: " + (pri != null ? pri.Nombre : "todas");
+        }
+        catch (Exception ex)
+        {
+            _filas = null;
+            _error = "No se pudo generar el reporte (error de base de datos, no es un resultado vacío): " + ex.Message;
+        }
+    }
+
+    private int DiasAbierto(TicketResumen t)
+    {
+        var dias = (int)(_generado - t.FechaCreacion).TotalDays;
+        return dias < 0 ? 0 : dias;
+    }
+
+    private async Task Imprimir()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+}

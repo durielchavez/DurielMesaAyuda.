@@ -1,0 +1,130 @@
+:root {
+    --azul: #1f4e79;
+    --azul-claro: #e8f0f8;
+    --gris: #5b6570;
+    --borde: #d5dbe1;
+    --ok: #1e7b3a;
+    --error: #b3261e;
+    --fondo: #f5f7fa;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 15px;
+    color: #1d252c;
+    background: var(--fondo);
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 1rem; color: var(--azul); }
+h2 { font-size: 1.2rem; margin: 1.5rem 0 0.6rem; color: var(--azul); }
+h3 { font-size: 1.05rem; margin: 1rem 0 0.4rem; }
+a { color: var(--azul); }
+
+.barra {
+    background: var(--azul);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    padding: 0.6rem 1.5rem;
+}
+.marca { font-weight: 700; font-size: 1.1rem; }
+.menu { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.menu a {
+    color: #dce9f6;
+    text-decoration: none;
+    padding: 0.35rem 0.8rem;
+    border-radius: 4px;
+}
+.menu a:hover { background: rgba(255, 255, 255, 0.15); }
+.menu a.active { background: #fff; color: var(--azul); font-weight: 600; }
+
+.contenido { max-width: 1150px; margin: 0 auto; padding: 1.5rem; }
+
+.tarjeta {
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    margin-bottom: 1rem;
+}
+
+.rejilla { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1rem; }
+.cifra { text-align: center; }
+.cifra .numero { font-size: 2.2rem; font-weight: 700; color: var(--azul); }
+.cifra .etiqueta { color: var(--gris); }
+
+.filtros { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: flex-end; }
+.campo { display: flex; flex-direction: column; gap: 0.25rem; min-width: 170px; }
+.campo.ancho { flex: 1 1 100%; }
+.campo label { font-size: 0.85rem; color: var(--gris); font-weight: 600; }
+
+input[type=text], input[type=date], select, textarea {
+    font: inherit;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid #b5bec7;
+    border-radius: 4px;
+    background: #fff;
+    width: 100%;
+}
+textarea { min-height: 80px; resize: vertical; }
+
+button, .boton {
+    font: inherit;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--azul);
+    border-radius: 4px;
+    background: var(--azul);
+    color: #fff;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+}
+button:hover, .boton:hover { filter: brightness(1.1); }
+button.secundario, .boton.secundario { background: #fff; color: var(--azul); }
+button.peligro { background: var(--error); border-color: var(--error); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--borde); vertical-align: top; }
+th { background: var(--azul-claro); color: var(--azul); font-size: 0.9rem; }
+tr.total td { font-weight: 700; background: #f1f4f7; }
+td.num, th.num { text-align: right; }
+
+.aviso { padding: 0.6rem 0.9rem; border-radius: 4px; margin: 0.6rem 0; border: 1px solid; }
+.aviso.ok { background: #e6f4ea; border-color: #9fd2ac; color: #14532d; }
+.aviso.error { background: #fdeceb; border-color: #f1aaa6; color: #7a1a14; }
+.vacio { padding: 1rem; background: #fff8e1; border: 1px solid #f0d98a; border-radius: 4px; }
+
+.insignia { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 10px; font-size: 0.82rem; font-weight: 600; background: #e3e8ee; }
+.insignia.cerrado { background: #dfeee3; color: var(--ok); }
+.insignia.atencion { background: #fff1cf; color: #8a5a00; }
+.insignia.pendiente { background: #e1ecf8; color: var(--azul); }
+.insignia.inactivo { background: #f1e1e0; color: var(--error); }
+
+.acciones { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.dos-columnas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.descripcion { white-space: pre-wrap; }
+.nota { color: var(--gris); font-size: 0.9rem; }
+
+#blazor-error-ui {
+    display: none;
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff3cd; padding: 0.6rem 1rem; border-top: 1px solid #e0c36b; z-index: 1000;
+}
+
+/* ---- Impresión / PDF de reportes ---- */
+@media print {
+    body { background: #fff; font-size: 11pt; }
+    .no-print, .barra { display: none !important; }
+    .contenido { max-width: none; padding: 0; }
+    .tarjeta { border: none; padding: 0; }
+    table { page-break-inside: auto; }
+    thead { display: table-header-group; }   /* repite el encabezado en cada página */
+    tr { page-break-inside: avoid; }
+    th, td { font-size: 10pt; padding: 0.25rem 0.4rem; }
+    a { color: #000; text-decoration: none; }
+}

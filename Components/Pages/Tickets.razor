@@ -1,0 +1,182 @@
+@page "/tickets"
+@inject MesaAyudaService Servicio
+
+<PageTitle>Tickets</PageTitle>
+
+<h1>Tickets</h1>
+
+<div class="tarjeta">
+    <div class="filtros">
+        <div class="campo">
+            <label>Buscar en título o descripción</label>
+            <input type="text" @bind="_texto" placeholder="Texto a buscar" />
+        </div>
+        <div class="campo">
+            <label>Estado</label>
+            <select @bind="_estado">
+                <option value="">Todos</option>
+                @foreach (var e in _estados)
+                {
+                    <option value="@e.Id">@e.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Categoría</label>
+            <select @bind="_categoria">
+                <option value="">Todas</option>
+                @foreach (var c in _categorias)
+                {
+                    <option value="@c.Id">@c.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Responsable</label>
+            <select @bind="_tecnico">
+                <option value="">Todos</option>
+                <option value="sin">Sin asignar</option>
+                @foreach (var t in _tecnicos)
+                {
+                    <option value="@t.Id">@t.Etiqueta</option>
+                }
+            </select>
+        </div>
+        <div class="acciones">
+            <button @onclick="Buscar">Buscar</button>
+            <button class="secundario" @onclick="Limpiar">Quitar filtros</button>
+            <a class="boton secundario" href="tickets/nuevo">Registrar ticket</a>
+        </div>
+    </div>
+</div>
+
+<Aviso Texto="@_error" Ok="false" />
+
+@if (_tickets != null)
+{
+    <p class="nota">@_criterio — @_tickets.Count ticket(s) encontrado(s).</p>
+
+    @if (_tickets.Count == 0)
+    {
+        <div class="vacio">No hay tickets que coincidan con los filtros aplicados.</div>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th><th>Título</th><th>Categoría</th><th>Prioridad</th>
+                    <th>Estado</th><th>Responsable</th><th>Creado</th><th>Cierre</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _tickets)
+                {
+                    <tr>
+                        <td><a href="tickets/@t.Id">@t.Id</a></td>
+                        <td><a href="tickets/@t.Id">@t.Titulo</a></td>
+                        <td>@t.Categoria</td>
+                        <td>@t.Prioridad</td>
+                        <td><span class="insignia @Ui.ClaseEstado(t.EsCerrado, t.Estado)">@t.Estado</span></td>
+                        <td>@t.ResponsableTexto</td>
+                        <td>@Ui.FechaHora(t.FechaCreacion)</td>
+                        <td>@Ui.FechaHora(t.FechaCierre)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+else if (_error == null)
+{
+    <p>Cargando…</p>
+}
+
+@code {
+    // Permite abrir el listado ya filtrado por técnico: /tickets?tecnico=3
+    [Parameter, SupplyParameterFromQuery(Name = "tecnico")] public int? TecnicoQuery { get; set; }
+
+    private List<Estado> _estados = new();
+    private List<Categoria> _categorias = new();
+    private List<Tecnico> _tecnicos = new();
+    private List<TicketResumen>? _tickets;
+
+    private string _texto = "";
+    private string _estado = "";
+    private string _categoria = "";
+    private string _tecnico = "";
+    private string? _error;
+    private string _criterio = "Sin filtros";
+
+    private bool _primeraBusqueda;
+    private int? _tecnicoAplicado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _estados = await Servicio.ListarEstadosAsync();
+            _categorias = await Servicio.ListarCategoriasAsync();
+            _tecnicos = await Servicio.ListarTecnicosAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "No se pudo conectar con la base de datos: " + ex.Message;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_primeraBusqueda || TecnicoQuery != _tecnicoAplicado)
+        {
+            _primeraBusqueda = true;
+            _tecnicoAplicado = TecnicoQuery;
+            if (TecnicoQuery != null) _tecnico = TecnicoQuery.Value.ToString();
+            await Buscar();
+        }
+    }
+
+    private async Task Buscar()
+    {
+        _error = null;
+        var f = new FiltroTickets { Texto = _texto };
+        f.EstadoId = Ui.ParseNullable(_estado);
+        f.CategoriaId = Ui.ParseNullable(_categoria);
+        if (_tecnico == "sin") f.SinAsignar = true;
+        else f.TecnicoId = Ui.ParseNullable(_tecnico);
+
+        try
+        {
+            _tickets = await Servicio.ListarTicketsAsync(f);
+            _criterio = DescribirCriterio();
+        }
+        catch (Exception ex)
+        {
+            _tickets = null;
+            _error = "No se pudieron consultar los tickets (error de base de datos, no es un resultado vacío): " + ex.Message;
+        }
+    }
+
+    private async Task Limpiar()
+    {
+        _texto = "";
+        _estado = "";
+        _categoria = "";
+        _tecnico = "";
+        await Buscar();
+    }
+
+    private string DescribirCriterio()
+    {
+        var partes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_texto)) partes.Add($"texto \"{_texto.Trim()}\"");
+        var est = _estados.FirstOrDefault(x => x.Id == Ui.ParseInt(_estado));
+        if (est != null) partes.Add("estado " + est.Nombre);
+        var cat = _categorias.FirstOrDefault(x => x.Id == Ui.ParseInt(_categoria));
+        if (cat != null) partes.Add("categoría " + cat.Nombre);
+        if (_tecnico == "sin") partes.Add("sin responsable");
+        var tec = _tecnicos.FirstOrDefault(x => x.Id == Ui.ParseInt(_tecnico));
+        if (tec != null) partes.Add("responsable " + tec.Etiqueta);
+        return partes.Count == 0 ? "Sin filtros" : "Filtros: " + string.Join(", ", partes);
+    }
+}

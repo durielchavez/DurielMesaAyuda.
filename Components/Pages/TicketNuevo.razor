@@ -1,0 +1,99 @@
+@page "/tickets/nuevo"
+@inject MesaAyudaService Servicio
+@inject NavigationManager Nav
+
+<PageTitle>Registrar ticket</PageTitle>
+
+<p><a href="tickets">← Volver al listado</a></p>
+<h1>Registrar ticket</h1>
+
+<Aviso Texto="@_mensaje" Ok="false" />
+
+<div class="tarjeta">
+    <div class="filtros">
+        <div class="campo ancho">
+            <label>Título (obligatorio)</label>
+            <input type="text" @bind="_titulo" maxlength="150" />
+        </div>
+        <div class="campo ancho">
+            <label>Descripción (obligatoria)</label>
+            <textarea @bind="_descripcion"></textarea>
+        </div>
+        <div class="campo">
+            <label>Categoría (obligatoria)</label>
+            <select @bind="_categoria">
+                <option value="">Seleccione…</option>
+                @foreach (var c in _categorias)
+                {
+                    <option value="@c.Id">@c.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Prioridad (obligatoria)</label>
+            <select @bind="_prioridad">
+                <option value="">Seleccione…</option>
+                @foreach (var p in _prioridades)
+                {
+                    <option value="@p.Id">@p.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo">
+            <label>Responsable (opcional)</label>
+            <select @bind="_tecnico">
+                <option value="">Sin asignar</option>
+                @foreach (var t in _tecnicos)
+                {
+                    <option value="@t.Id">@t.Etiqueta</option>
+                }
+            </select>
+        </div>
+    </div>
+    <p class="nota">El ticket nace en el estado inicial (Pendiente). La fecha de creación se asigna automáticamente.</p>
+    <div class="acciones">
+        <button @onclick="Registrar">Registrar ticket</button>
+        <a class="boton secundario" href="tickets">Cancelar</a>
+    </div>
+</div>
+
+@code {
+    private List<Categoria> _categorias = new();
+    private List<Prioridad> _prioridades = new();
+    private List<Tecnico> _tecnicos = new();
+
+    private string _titulo = "";
+    private string _descripcion = "";
+    private string _categoria = "";
+    private string _prioridad = "";
+    private string _tecnico = "";
+    private string? _mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _categorias = await Servicio.ListarCategoriasAsync();
+            _prioridades = await Servicio.ListarPrioridadesAsync();
+            _tecnicos = await Servicio.ListarTecnicosAsync(true);   // solo técnicos activos
+        }
+        catch (Exception ex)
+        {
+            _mensaje = "No se pudo conectar con la base de datos: " + ex.Message;
+        }
+    }
+
+    private async Task Registrar()
+    {
+        var r = await Servicio.CrearTicketAsync(_titulo, _descripcion,
+            Ui.ParseInt(_categoria), Ui.ParseInt(_prioridad), Ui.ParseNullable(_tecnico));
+        if (r.Ok)
+        {
+            Nav.NavigateTo("tickets/" + r.Id);
+        }
+        else
+        {
+            _mensaje = r.Mensaje;   // los datos escritos se conservan para corregirlos
+        }
+    }
+}
